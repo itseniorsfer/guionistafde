@@ -1,0 +1,37 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "cortometraje_drama_familiar",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Escribe un guion completo para un cortometraje dramático sobre dos hermanos que se reencuentran en la vieja casa de campo familiar para decidir si la venden tras la muerte de su padre. El guion debe estar en formato profesional y no superar las 10 cuartillas."
+          }
+        ]
+      }
+    },
+    {
+      "eval_case_id": "cortometraje_thriller_sci_fi",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Crea un guion de cortometraje de ciencia ficción y suspenso: una astronauta solitaria en una estación orbital detecta una transmisión misteriosa desde la Tierra que parece provenir de su propia casa. Desarrolla diálogos con la IA de a bordo y respeta el límite de máximo 10 páginas."
+          }
+        ]
+      }
+    },
+    {
+      "eval_case_id": "cortometraje_comedia_absurda",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Genera un guion de comedia de enredos de no más de 10 cuartillas sobre una entrevista de trabajo donde el postulante cree que aplica para chef, pero la empresa cree que está postulando para piloto de combate espacial. Asegúrate de incluir diálogos dinámicos con formato de guion."
+          }
+        ]
+      }
+    }
+  ]
+}

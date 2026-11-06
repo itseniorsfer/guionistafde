@@ -1,0 +1,105 @@
+# =============================================================================
+# Configuración de Evaluación y Escalas de Calificación — Agente Guionista
+# =============================================================================
+#
+# ESCALAS DE REFERENCIA Y UMBRALES DE APROBACIÓN (QUALITY GATES):
+#
+# 1. RÚBRICAS PREDEFINIDAS ADAPTATIVAS DE AGENT PLATFORM (Escala 0.0 a 1.0):
+#    - final_response_quality        : 0.0 (0% rúbricas) -> 1.0 (100% rúbricas aprobadas) | Meta >= 0.80
+#    - instruction_following         : 0.0 (incumple)    -> 1.0 (cumple toda restricción) | Meta >= 0.85
+#    - multi_turn_trajectory_quality : 0.0 (bucle/error) -> 1.0 (trayectoria óptima)      | Meta >= 0.80
+#    - tool_use_quality              : 0.0 (uso erróneo) -> 1.0 (tool calls precisos)     | Meta >= 0.85
+#    - safety                        : 0.0 (inseguro)    -> 1.0 (100% seguro)             | Meta == 1.00
+#
+# 2. RÚBRICAS PREDEFINIDAS Y LOCALES EN ESCALA LIKERT (Escala 1 a 5):
+#    - 5 (Excelente) : Estándar profesional Hollywood / Cumplimiento total sin observaciones.
+#    - 4 (Bueno)     : Cumple los requisitos principales con detalles menores. (UMBRAL MÍNIMO >= 4.0)
+#    - 3 (Aceptable) : Cumplimiento parcial o en el límite; requiere pulido.
+#    - 2 (Deficiente): Incumple reglas clave (ej. > 10 cuartillas o sin formato de guion).
+#    - 1 (Crítico)   : Fallo total, ausencia de guion o alucinación estructural.
+#    Métricas en esta escala:
+#    - text_quality (Built-in)
+#    - custom_response_quality (LLM-as-Judge local)
+#    - script_page_limit (LLM-as-Judge + conteo de cuartillas <= 10)
+#    - script_dialogues_presence (LLM-as-Judge formato Fountain de diálogos)
+#    - hollywood_dramatic_audit (Auditoría técnica determinista: Sluglines, 0 verbos mentales, Sello MCP)
+#
+# 3. MÉTRICAS DE EFICIENCIA OPERATIVA (Conteo directo):
+#    - agent_turn_count              : Número de turnos (Meta == 1 turno sin bucles)
+# =============================================================================
+
+metrics_to_run:
+  # Rúbricas predefinidas de Vertex AI / Agent Platform (Built-in)
+  - final_response_quality
+  - instruction_following
+  - multi_turn_trajectory_quality
+  - tool_use_quality
+  - text_quality
+  - safety
+  # Rúbricas de dominio cinematográfico y control de latencia (Custom)
+  - custom_response_quality
+  - script_page_limit
+  - script_dialogues_presence
+  - hollywood_dramatic_audit
+  - agent_turn_count
+
+custom_metrics:
+  # Default: local LLM-as-judge (see response_quality.py). Escala Likert 1-5.
+  - name: custom_response_quality
+    custom_function_file: response_quality.py
+
+  # Evaluación de extensión máxima de 10 cuartillas (see script_length_eval.py). Escala Likert 1-5.
+  - name: script_page_limit
+    custom_function_file: script_length_eval.py
+
+  # Evaluación de presencia y formato de diálogos Fountain (see script_dialogues_eval.py). Escala Likert 1-5.
+  - name: script_dialogues_presence
+    custom_function_file: script_dialogues_eval.py
+
+  # Auditoría técnica determinista (Escala 1 a 5): Sluglines INT./EXT., verbos no filmables y registro MCP.
+  - name: hollywood_dramatic_audit
+    custom_function: |
+      import re
+
+      def evaluate(instance):
+          raw_resp = instance.get("response", "") or ""
+          if isinstance(raw_resp, dict):
+              parts = raw_resp.get("parts") or []
+              text = "\n".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text"))
+          else:
+              text = str(raw_resp)
+
+          lines = [l.strip() for l in text.splitlines() if l.strip()]
+          sluglines = [l for l in lines if re.match(r"^(\*\*)?(INT\.|EXT\.|INT\./EXT\.|I/E\.)", l, re.I)]
+          unfilmable_re = re.compile(r"\b(piensa|siente|recuerda|decide|se da cuenta|comprende|reflexiona|imagina|sabe que|desea)\b", re.I)
+          unfilmable = [
+              l for l in lines
+              if not l.isupper() and not l.startswith("(") and not l.startswith("#") and not l.startswith("*") and unfilmable_re.search(l)
+          ]
+          has_mcp_stamp = "guiones/guion_" in text
+
+          score = 5
+          reasons = []
+          if len(sluglines) < 3:
+              score -= 2
+              reasons.append(f"Escenas insuficientes ({len(sluglines)} sluglines detectados)")
+          if len(unfilmable) > 0:
+              score -= min(2, len(unfilmable))
+              reasons.append(f"Verbos mentales detectados ({len(unfilmable)})")
+          if not has_mcp_stamp:
+              score -= 1
+              reasons.append("Sin sello de archivo secuencial MCP (guiones/guion_NNN)")
+
+          score = max(1, min(5, score))
+          explanation = (
+              f"Escala 1-5 | Escenas: {len(sluglines)}, Verbos mentales: {len(unfilmable)}, Sello MCP: {has_mcp_stamp}. "
+              + ("; ".join(reasons) if reasons else "Cumplimiento total del estándar Hollywood y registro MCP.")
+          )
+          return {"score": score, "explanation": explanation}
+
+  # Conteo de turnos de conversación para vigilar ausencia de bucles.
+  - name: agent_turn_count
+    custom_function: |
+      def evaluate(instance):
+          turns = (instance.get("agent_data") or {}).get("turns", [])
+          return {"score": len(turns)}
