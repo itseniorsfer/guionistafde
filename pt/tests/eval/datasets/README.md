@@ -4,18 +4,20 @@ This directory contains evaluation datasets for testing agent behavior.
 
 ## Running Evaluations
 
-### Default Dataset
+### 🍎 macOS / 🐧 Linux (Bash / Zsh)
 ```bash
-# Generate traces using the default dataset
-agents-cli eval generate
-agents-cli eval grade
+cd pt
+uv run --env-file .env adk eval app app/eval_set_1.evalset.json --print_detailed_results
+agents-cli eval generate --dataset tests/eval/datasets/screenplay-eval-dataset.json --output artifacts/traces/traces_roteirista.json
+agents-cli eval grade --traces artifacts/traces/traces_roteirista.json --config tests/eval/eval_config.yaml
 ```
 
-### Custom Dataset
-```bash
-# Generate traces for a custom dataset
-agents-cli eval generate --dataset tests/eval/datasets/custom-dataset.json --output custom_traces/
-agents-cli eval grade --metrics general_quality --traces custom_traces/
+### 🪟 Windows (PowerShell)
+```powershell
+cd pt
+& "$env:APPDATA\Python\Python313\Scripts\uv.exe" run --env-file .env adk eval app app/eval_set_1.evalset.json --print_detailed_results
+agents-cli eval generate --dataset tests/eval/datasets/screenplay-eval-dataset.json --output artifacts/traces/traces_roteirista.json
+agents-cli eval grade --traces artifacts/traces/traces_roteirista.json --config tests/eval/eval_config.yaml
 ```
 
 ## Dataset Format

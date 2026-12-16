@@ -1,0 +1,15 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "server_echo_thriller",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Write a psychological thriller short-film screenplay of maximum 6 pages titled 'The Server Echo'. Two night-shift SRE engineers in an underground data center discover their backup cluster is answering incident tickets with voice logs recorded 10 minutes in the future."
+          }
+        ]
+      }
+    }
+  ]
+}

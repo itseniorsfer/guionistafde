@@ -1,0 +1,37 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "short_film_family_drama",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Write a complete short-film dramatic screenplay about two estranged siblings reuniting at their late father's old lakeside cabin to decide whether to sell it. Use standard Hollywood Fountain format and strictly stay under 10 pages."
+          }
+        ]
+      }
+    },
+    {
+      "eval_case_id": "short_film_scifi_thriller",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Create a sci-fi suspense short-film screenplay: a lone astronaut aboard an orbital station intercepts a mysterious transmission from Earth that appears to come from inside her own home. Include sharp dialogue with the onboard AI and strictly respect the 10-page maximum."
+          }
+        ]
+      }
+    },
+    {
+      "eval_case_id": "short_film_absurd_comedy",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Write a comedy-of-errors short-film screenplay (maximum 10 pages) about a high-stakes job interview where the candidate believes they are applying to be a Michelin-star pastry chef, while the panel believes they are interviewing a deep-space fighter pilot. Include snappy Fountain dialogue."
+          }
+        ]
+      }
+    }
+  ]
+}

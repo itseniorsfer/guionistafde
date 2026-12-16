@@ -13,9 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 # Configurar entorno Vertex AI por defecto igual que agents-cli playground
 os.environ.setdefault("GOOGLE_GENAI_USE_VERTEXAI", "TRUE")
-os.environ.setdefault("GOOGLE_CLOUD_PROJECT", "seu-projeto-gcp")
+os.environ.setdefault("GOOGLE_CLOUD_PROJECT", "tu-proyecto-gcp")
 os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
 
 from google.adk.runners import Runner

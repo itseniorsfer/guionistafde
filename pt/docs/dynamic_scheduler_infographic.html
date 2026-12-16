@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Infografía: DynamicNodeScheduler en Google ADK</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-6 space-y-6">
+
+  <!-- Header Banner -->
+  <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] mb-2">
+          ARQUITECTURA INTERNA GOOGLE ADK 2.0
+        </span>
+        <h1 class="text-2xl font-bold text-[var(--foreground)]">
+          ¿Cómo funciona <code class="px-2 py-0.5 rounded bg-[var(--content)] text-base">DynamicNodeScheduler</code>?
+        </h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">
+          Motor de planificación dinámica de sub-agentes y nodos: deduplicación concurrente, rehidratación perezosa (Lazy Replay) y reanudación HITL.
+        </p>
+      </div>
+      <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl px-4 py-3 text-xs space-y-1">
+        <div class="font-semibold text-[var(--foreground)]">Módulo Principal en Librería:</div>
+        <div class="font-mono text-[var(--muted-foreground)]">google/adk/workflow/_dynamic_node_scheduler.py</div>
+        <div class="text-[var(--muted-foreground)]">Clase: <span class="font-mono font-semibold text-[var(--foreground)]">DynamicNodeScheduler(ScheduleDynamicNode)</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Section 1: Where is it instantiated? -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 shadow-sm space-y-4">
+    <div class="flex items-center justify-between flex-wrap gap-2">
+      <div>
+        <h2 class="text-lg font-bold text-[var(--foreground)]">
+          1. ¿Dónde se instancia exactamente en <code class="text-sm font-mono">Runner</code> y las librerías?
+        </h2>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Existen 4 puntos exactos de instanciación en el paquete <code class="font-mono">google.adk</code>. Haz clic en cada archivo para inspeccionar el código fuente real.
+        </p>
+      </div>
+    </div>
+
+    <!-- Tabs for instantiation locations -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3" id="inst-tabs">
+      <button onclick="selectInstTab(0)" id="inst-btn-0" class="inst-btn text-left p-3.5 rounded-xl border border-[var(--primary)] bg-[var(--content)] transition">
+        <div class="text-xs font-mono font-bold text-[var(--foreground)]">1. runners.py (L569–598)</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-1">Runner.run_async() → _drive_root_node()</div>
+        <span class="inline-block mt-2 px-2 py-0.5 rounded text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Punto Principal</span>
+      </button>
+
+      <button onclick="selectInstTab(1)" id="inst-btn-1" class="inst-btn text-left p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
+        <div class="text-xs font-mono font-bold text-[var(--foreground)]">2. runners.py (L678–701)</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-1">Runner._run_node_live() (Streaming Bidi)</div>
+        <span class="inline-block mt-2 px-2 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)]">Modo Live / Voz</span>
+      </button>
+
+      <button onclick="selectInstTab(2)" id="inst-btn-2" class="inst-btn text-left p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
+        <div class="text-xs font-mono font-bold text-[var(--foreground)]">3. agents/context.py (L53–64)</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-1">_derive_scheduler(parent_ctx)</div>
+        <span class="inline-block mt-2 px-2 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)]">Herencia de Contexto</span>
+      </button>
+
+      <button onclick="selectInstTab(3)" id="inst-btn-3" class="inst-btn text-left p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
+        <div class="text-xs font-mono font-bold text-[var(--foreground)]">4. workflow/_workflow.py (L607)</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-1">Workflow._make_schedule_dynamic_node()</div>
+        <span class="inline-block mt-2 px-2 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)]">Grafos Workflow</span>
+      </button>
+    </div>
+
+    <!-- Code & Explanation Display for selected instantiation point -->
+    <div id="inst-detail" class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <!-- Populated by JS -->
+    </div>
+  </section>
+
+  <!-- Section 2: Interactive 3-Phase Execution Lifecycle -->
+  <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 shadow-sm space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-bold text-[var(--foreground)]">
+          2. Flujo Interno de Ejecución: <code class="text-sm font-mono">await scheduler(ctx, node, ...)</code>
+        </h2>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Cuando un agente padre (como tu <code class="font-mono">SequentialAgent</code>) invoca un sub-agente vía <code class="font-mono">Context._run_node_internal</code> (L566), el <code class="font-mono">DynamicNodeScheduler</code> atraviesa este pipeline y decide entre 3 caminos:
+        </p>
+      </div>
+      <!-- Scenario Selector -->
+      <div class="flex gap-2">
+        <button onclick="selectScenario('fresh')" id="scen-fresh" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">
+          Caso 1: Fresh Execution
+        </button>
+        <button onclick="selectScenario('cached')" id="scen-cached" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] transition">
+          Caso 2: Completed (Fast-Forward)
+        </button>
+        <button onclick="selectScenario('waiting')" id="scen-waiting" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] transition">
+          Caso 3: Waiting (HITL / Resume)
+        </button>
+      </div>
+    </div>
+
+    <!-- Pipeline Steps Infographic -->
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-stretch">
+      <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col justify-between">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Paso 1 · Identidad</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-1">Construcción de <code class="font-mono text-xs">node_path</code></div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1.5">
+            Combina la ruta del padre con <code class="font-mono">node_name@run_id</code> usando <code class="font-mono">_NodePathBuilder</code>.
+          </p>
+        </div>
+        <div class="mt-3 p-2 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)]">
+          /root_agent@1/script_doctor@1
+        </div>
+      </div>
+
+      <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col justify-between">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Paso 2 · Barrera + Schema</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-1">Validación y Barrera</div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1.5">
+            Prepara la barrera cronológica en <code class="font-mono">ReplayManager</code> y valida <code class="font-mono">node_input</code> con Pydantic.
+          </p>
+        </div>
+        <div class="mt-3 p-2 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)]">
+          _validate_input_data()
+        </div>
+      </div>
+
+      <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col justify-between">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Paso 3 · Fase 1 (L184)</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-1">Lazy Rehydration</div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1.5">
+            Si <code class="font-mono">node_path</code> no está en <code class="font-mono">_state.runs</code>, escanea <code class="font-mono">session.events</code> para reconstruir ejecuciones previas.
+          </p>
+        </div>
+        <div class="mt-3 p-2 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)]">
+          _rehydrate_from_events()
+        </div>
+      </div>
+
+      <div class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col justify-between">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Paso 4 · Fase 2 (L188)</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-1">ReplayInterceptor</div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1.5">
+            Verifica deduplicación de tareas concurrentes (<code class="font-mono">await run.task</code>) y evalúa <code class="font-mono">check_interception()</code>.
+          </p>
+        </div>
+        <div class="mt-3 p-2 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)]">
+          _check_existing_run()
+        </div>
+      </div>
+
+      <div class="bg-[var(--content)] border border-[var(--primary)] rounded-xl p-3.5 flex flex-col justify-between" id="step5-box">
+        <!-- Dynamic based on scenario -->
+      </div>
+    </div>
+
+    <!-- Active Scenario Detail Card -->
+    <div id="scenario-detail" class="bg-[var(--content)] border border-[var(--border)] rounded-xl p-5">
+      <!-- Populated by JS -->
+    </div>
+  </section>
+
+  <!-- Section 3: Data Structures Anatomy -->
+  <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-2">
+      <div class="text-xs font-mono font-semibold text-[var(--muted-foreground)]">ESTRUCTURA DE ESTADO</div>
+      <h3 class="text-base font-bold text-[var(--foreground)]"><code class="font-mono">DynamicNodeState</code> / <code class="font-mono">_LoopState</code></h3>
+      <p class="text-xs text-[var(--muted-foreground)]">
+        Almacena el mapa <code class="font-mono">runs: dict[str, DynamicNodeRun]</code> indexado por <code class="font-mono">node_path</code>, el conjunto global de <code class="font-mono">interrupt_ids</code> pendientes y la instancia de <code class="font-mono">ReplayManager</code>.
+      </p>
+      <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-xs space-y-1">
+        <div>runs["/guionista@1/script_doctor@1"]</div>
+        <div>interrupt_ids: set[str]</div>
+        <div>replay_manager: ReplayManager</div>
+      </div>
+    </div>
+
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-2">
+      <div class="text-xs font-mono font-semibold text-[var(--muted-foreground)]">UNIDAD DE EJECUCIÓN</div>
+      <h3 class="text-base font-bold text-[var(--foreground)]"><code class="font-mono">DynamicNodeRun</code> (L52–69)</h3>
+      <p class="text-xs text-[var(--muted-foreground)]">
+        Agrupa en un único registro el estado del nodo (<code class="font-mono">RUNNING</code>, <code class="font-mono">WAITING</code>, <code class="font-mono">COMPLETED</code>, <code class="font-mono">FAILED</code>), la tarea <code class="font-mono">asyncio.Task</code> viva y el estado recuperado de eventos.
+      </p>
+      <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-xs space-y-1">
+        <div>state: NodeState</div>
+        <div>task: asyncio.Task[Context]</div>
+        <div>output: Any | transfer_to_agent: str</div>
+        <div>recovered_state: _ChildScanState</div>
+      </div>
+    </div>
+
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 shadow-sm space-y-2">
+      <div class="text-xs font-mono font-semibold text-[var(--muted-foreground)]">DESPACHO EN CONTEXTO</div>
+      <h3 class="text-base font-bold text-[var(--foreground)]"><code class="font-mono">Context._run_node_internal</code> (L546)</h3>
+      <p class="text-xs text-[var(--muted-foreground)]">
+        Cada vez que un agente ejecuta un hijo, <code class="font-mono">Context</code> comprueba <code class="font-mono">if self._workflow_scheduler:</code>. Si existe, autogenera el contador <code class="font-mono">run_id</code> (`1`, `2`...) y delega la ejecución al scheduler.
+      </p>
+      <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-xs space-y-1">
+        <div>_child_run_counters[node.name] += 1</div>
+        <div>await _workflow_scheduler(ctx, node, ...)</div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const instData = [
+      {
+        title: "1. google/adk/runners.py — Líneas 569 a 598 (Runner._exec_with_plugin / _drive_root_node)",
+        why: "Es el punto principal donde Runner instancia DynamicNodeScheduler en ejecuciones estándar (como tu SequentialAgent 'root_agent'). Se activa automáticamente cuando el agente raíz es un BaseAgent y tiene sub_agents (use_scheduler = is_agent and has_sub_agents).",
+        code: `# google/adk/runners.py (L574-L605)
+root_ctx = Context(ic)
+root_agent = node or self.agent
+is_agent = isinstance(self.agent, BaseAgent)
+has_sub_agents = is_agent and bool(getattr(self.agent, 'sub_agents', None))
+use_scheduler = is_agent and has_sub_agents
+
+async def _drive_root_node():
+  if use_scheduler:
+    scheduler = DynamicNodeScheduler(state=_LoopState())
+    root_ctx._workflow_scheduler = scheduler
+
+  await root_ctx._run_node_internal(
+      root_agent, node_input=node_input, resume_inputs=resume_inputs
+  )`
+      },
+      {
+        title: "2. google/adk/runners.py — Líneas 678 a 701 (Runner._run_node_live)",
+        why: "Cuando el Runner se ejecuta en modo bidireccional en tiempo real (Live / WebSocket / audio), instancia el DynamicNodeScheduler si el agente raíz es una instancia de Workflow.",
+        code: `# google/adk/runners.py (L691-L706)
+root_ctx = Context(ic)
+root_agent = self.agent
+is_workflow = isinstance(root_agent, Workflow)
+
+async def _drive_root_node():
+  if is_workflow:
+    scheduler = DynamicNodeScheduler(state=_LoopState())
+    root_ctx._workflow_scheduler = scheduler
+
+  await root_ctx.run_node(root_agent, node_input=None)`
+      },
+      {
+        title: "3. google/adk/agents/context.py — Líneas 53 a 64 y 206 (_derive_scheduler)",
+        why: "Al crear un Context hijo a partir de un parent_ctx, hereda parent_ctx._workflow_scheduler. Si el padre no tenía uno asignado, _derive_scheduler() instancia un DynamicNodeScheduler con DynamicNodeState() bajo demanda.",
+        code: `# google/adk/agents/context.py (L53-L65)
+def _derive_scheduler(parent_ctx: Context | None) -> ScheduleDynamicNode | None:
+  if parent_ctx:
+    scheduler = parent_ctx._workflow_scheduler
+    if scheduler is None:
+      from ..workflow._dynamic_node_scheduler import DynamicNodeScheduler
+      from ..workflow._dynamic_node_scheduler import DynamicNodeState
+      scheduler = DynamicNodeScheduler(state=DynamicNodeState())
+    return scheduler
+  return None`
+      },
+      {
+        title: "4. google/adk/workflow/_workflow.py — Líneas 238–241 y 607–611 (_make_schedule_dynamic_node)",
+        why: "Dentro de un grafo Workflow de ADK 2.0, cada ejecución del grafo crea su propio _LoopState y vincula un DynamicNodeScheduler a ctx._workflow_scheduler para coordinar nodos estáticos y dinámicos.",
+        code: `# google/adk/workflow/_workflow.py (L238-L241 & L607-L611)
+loop_state.schedule_dynamic_node = self._make_schedule_dynamic_node(loop_state)
+ctx._workflow_scheduler = loop_state.schedule_dynamic_node
+
+def _make_schedule_dynamic_node(self, loop_state: _LoopState) -> ScheduleDynamicNode:
+  """Create a DynamicNodeScheduler for this Workflow's loop state."""
+  return DynamicNodeScheduler(state=loop_state)`
+      }
+    ];
+
+    const scenarioData = {
+      fresh: {
+        step5Title: "Paso 5 · Fase 3 (L204)",
+        step5Name: "Fresh Execution",
+        step5Code: "_run_node_internal(is_fresh=True)",
+        badge: "CASO 1: EJECUCIÓN FRESCA (Primera vez en la sesión)",
+        desc: "Cuando _rehydrate_from_events() no encuentra eventos previos para el node_path (ej. '/root_agent@1/arquitecto_dramatico@1'), _check_existing_run() devuelve (None, False) y el scheduler lanza la ejecución real:",
+        bullets: [
+          "1. Crea un NodeState(status=NodeStatus.RUNNING, run_id=run_id) y lo registra en self._state.runs[node_path].",
+          "2. Lanza una tarea asíncrona: run.task = asyncio.create_task(ctx._run_node_standalone(...)). Si otra corrutina pide el mismo node_path mientras corre, hace await sobre el mismo run.task (deduplicación en vuelo).",
+          "3. Al terminar, _record_result() actualiza el estado a COMPLETED (guardando run.output o run.transfer_to_agent), WAITING (si hubo interrupciones HITL) o FAILED.",
+          "4. Finalmente llama a await self._replay_manager.advance_sequence(parent_path, key)."
+        ]
+      },
+      cached: {
+        step5Title: "Paso 5 · Fast-Forward (L280)",
+        step5Name: "Mock Context Replay",
+        step5Code: "create_mock_context(result)",
+        badge: "CASO 2: FAST-FORWARD / REPLAY DESDE EVENTOS (0 llamadas al LLM)",
+        desc: "Cuando una sesión se reanuda tras una pausa (HITL / Long-Running Tool) y el flujo vuelve a pasar por sub-agentes que YA habían terminado en esa invocación:",
+        bullets: [
+          "1. _rehydrate_from_events() reconstruye el estado del nodo escaneando session.events y lo guarda en run.recovered_state.",
+          "2. ReplayInterceptor.check_interception() detecta que el nodo ya completó y devuelve should_run = False con el output histórico.",
+          "3. En lugar de volver a ejecutar el LLM del sub-agente, construye un Mock Context de alta fidelidad (create_mock_context) con el output y transfer_to_agent recuperados.",
+          "4. Espera en la barrera cronológica (wait_sequence) para preservar el orden exacto de eventos."
+        ]
+      },
+      waiting: {
+        step5Title: "Paso 5 · Resume / Wait (L274 / L307)",
+        step5Name: "HITL Interrupt Handler",
+        step5Code: "_run_node_internal(is_fresh=False)",
+        badge: "CASO 3: NODO EN ESPERA (Human-in-the-Loop / Confirmación de Tools)",
+        desc: "Cuando un sub-agente solicitó confirmación del usuario (tool_context.request_confirmation) o input adicional y dejó interrupt_ids abiertos:",
+        bullets: [
+          "1. Si las interrupciones AÚN NO han sido resueltas por el usuario (should_run = False con result.interrupts), el scheduler registra los interrupt_ids en self._state.interrupt_ids y corta la ejecución devolviendo un mock_ctx.",
+          "2. Si el usuario YA envió resume_inputs resolviendo la interrupción (should_run = True), el scheduler inyecta run.state.resume_inputs = result.resume_inputs.",
+          "3. Invoca _run_node_internal(..., is_fresh=False), que reanuda el nodo pasándole resume_inputs para continuar exactamente donde se pausó."
+        ]
+      }
+    };
+
+    function selectInstTab(idx) {
+      for (let i = 0; i < 4; i++) {
+        const btn = document.getElementById(`inst-btn-${i}`);
+        if (i === idx) {
+          btn.className = "inst-btn text-left p-3.5 rounded-xl border border-[var(--primary)] bg-[var(--content)] transition";
+        } else {
+          btn.className = "inst-btn text-left p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition";
+        }
+      }
+      const item = instData[idx];
+      document.getElementById("inst-detail").innerHTML = `
+        <div class="text-sm font-bold text-[var(--foreground)]">${item.title}</div>
+        <p class="text-xs text-[var(--muted-foreground)]">${item.why}</p>
+        <pre class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs overflow-x-auto text-[var(--foreground)]">${item.code}</pre>
+      `;
+    }
+
+    function selectScenario(key) {
+      ['fresh', 'cached', 'waiting'].forEach(k => {
+        const btn = document.getElementById(`scen-${k}`);
+        if (k === key) {
+          btn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition";
+        } else {
+          btn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] transition";
+        }
+      });
+      const sc = scenarioData[key];
+      document.getElementById("step5-box").innerHTML = `
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--foreground)]">${sc.step5Title}</div>
+          <div class="text-sm font-bold text-[var(--foreground)] mt-1">${sc.step5Name}</div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1.5">
+            Decisión tomada según el estado recuperado de <code class="font-mono">session.events</code>.
+          </p>
+        </div>
+        <div class="mt-3 p-2 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)]">
+          ${sc.step5Code}
+        </div>
+      `;
+      document.getElementById("scenario-detail").innerHTML = `
+        <div class="inline-block px-2.5 py-0.5 rounded text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] mb-2">
+          ${sc.badge}
+        </div>
+        <p class="text-xs text-[var(--foreground)] mb-3">${sc.desc}</p>
+        <ul class="space-y-1.5 text-xs text-[var(--muted-foreground)]">
+          ${sc.bullets.map(b => `<li>${b}</li>`).join('')}
+        </ul>
+      `;
+    }
+
+    selectInstTab(0);
+    selectScenario('fresh');
+  </script>
+</body>
+</html>

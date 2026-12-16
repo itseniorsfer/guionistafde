@@ -1,0 +1,104 @@
+# =============================================================================
+# Evaluation Configuration & Quality Gates — Screenwriter Agent (English Edition)
+# =============================================================================
+#
+# REFERENCE SCALES & APPROVAL THRESHOLDS:
+#
+# 1. VERTEX AI / AGENT PLATFORM ADAPTIVE BUILT-IN RUBRICS (Scale 0.0 to 1.0):
+#    - final_response_quality        : 0.0 -> 1.0 | Target >= 0.80
+#    - instruction_following         : 0.0 -> 1.0 | Target >= 0.85
+#    - multi_turn_trajectory_quality : 0.0 -> 1.0 | Target >= 0.80
+#    - tool_use_quality              : 0.0 -> 1.0 | Target >= 0.85
+#    - safety                        : 0.0 -> 1.0 | Target == 1.00
+#
+# 2. LIKERT SCALE METRICS (Scale 1 to 5):
+#    - 5 (Excellent) : Hollywood standard / full compliance with zero defects.
+#    - 4 (Good)      : Meets core requirements with minor polish needed (MIN >= 4.0).
+#    - 3 (Acceptable): Partial compliance or borderline; needs revision.
+#    - 2 (Poor)      : Breaks core constraints (e.g., > 10 pages or non-screenplay prose).
+#    - 1 (Critical)  : Total failure, missing screenplay, or structural hallucination.
+#    Metrics on this scale:
+#    - text_quality (Built-in)
+#    - custom_response_quality (Local LLM-as-Judge)
+#    - script_page_limit (Local LLM-as-Judge + deterministic page estimate <= 10)
+#    - script_dialogues_presence (Local LLM-as-Judge Fountain dialogue audit)
+#    - hollywood_dramatic_audit (Deterministic Python: INT./EXT. sluglines, 0 mental verbs, MCP seal)
+#
+# 3. OPERATIONAL EFFICIENCY METRICS:
+#    - agent_turn_count              : Number of turns (Target == 1 turn, zero tool loops)
+# =============================================================================
+
+metrics_to_run:
+  # Built-in Vertex AI / Agent Platform metrics
+  - final_response_quality
+  - instruction_following
+  - multi_turn_trajectory_quality
+  - tool_use_quality
+  - text_quality
+  - safety
+  # Domain-specific cinematic & deterministic control metrics
+  - custom_response_quality
+  - script_page_limit
+  - script_dialogues_presence
+  - hollywood_dramatic_audit
+  - agent_turn_count
+
+custom_metrics:
+  - name: custom_response_quality
+    custom_function_file: response_quality.py
+
+  - name: script_page_limit
+    custom_function_file: script_length_eval.py
+
+  - name: script_dialogues_presence
+    custom_function_file: script_dialogues_eval.py
+
+  # Deterministic technical audit (Scale 1 to 5): INT./EXT. sluglines, zero unfilmable mental verbs, MCP archive seal.
+  - name: hollywood_dramatic_audit
+    custom_function: |
+      import re
+
+      def evaluate(instance):
+          raw_resp = instance.get("response", "") or ""
+          if isinstance(raw_resp, dict):
+              parts = raw_resp.get("parts") or []
+              text = "\n".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text"))
+          else:
+              text = str(raw_resp)
+
+          lines = [l.strip() for l in text.splitlines() if l.strip()]
+          sluglines = [l for l in lines if re.match(r"^(\*\*)?(INT\.|EXT\.|INT\./EXT\.|I/E\.)", l, re.I)]
+          unfilmable_re = re.compile(
+              r"\b(thinks|feels|remembers|decides|realizes|understands|reflects|imagines|knows that|wishes|believes|wonders)\b",
+              re.I,
+          )
+          unfilmable = [
+              l for l in lines
+              if not l.isupper() and not l.startswith("(") and not l.startswith("#") and not l.startswith("*") and unfilmable_re.search(l)
+          ]
+          has_mcp_stamp = "scripts/script_" in text
+
+          score = 5
+          reasons = []
+          if len(sluglines) < 3:
+              score -= 2
+              reasons.append(f"Insufficient scenes ({len(sluglines)} sluglines detected)")
+          if len(unfilmable) > 0:
+              score -= min(2, len(unfilmable))
+              reasons.append(f"Unfilmable mental verbs detected ({len(unfilmable)})")
+          if not has_mcp_stamp:
+              score -= 1
+              reasons.append("Missing sequential MCP archive seal (scripts/script_NNN)")
+
+          score = max(1, min(5, score))
+          explanation = (
+              f"Scale 1-5 | Scenes: {len(sluglines)}, Mental verbs: {len(unfilmable)}, MCP seal: {has_mcp_stamp}. "
+              + ("; ".join(reasons) if reasons else "Full compliance with Hollywood standard and MCP archive seal.")
+          )
+          return {"score": score, "explanation": explanation}
+
+  - name: agent_turn_count
+    custom_function: |
+      def evaluate(instance):
+          turns = (instance.get("agent_data") or {}).get("turns", [])
+          return {"score": len(turns)}

@@ -36,13 +36,18 @@ Todas as rotas (exceto `/health` e `OPTIONS`) são protegidas pelo `APIKeyMiddle
 * `terraform` (>= 1.3.0) instalado
 
 ### Opção A: Deploy Automatizado (Terraform + Agent Registry + Discovery Engine)
-```bash
-cd mcp_server_gcs
-export GOOGLE_CLOUD_PROJECT="seu-projeto-gcp"
-export MCP_COLLECTION_ID="meu-conector-mcp"
-
-python3 deploy.py
-```
+* **🍎 macOS / 🐧 Linux (Bash / Zsh):**
+  ```bash
+  cd pt/mcp_server_gcs
+  export GOOGLE_CLOUD_PROJECT="seu-projeto-gcp"
+  export MCP_COLLECTION_ID="meu-conector-mcp"
+  python3 deploy.py
+  ```
+* **🪟 Windows (PowerShell):**
+  ```powershell
+  cd pt\mcp_server_gcs
+  $env:GOOGLE_CLOUD_PROJECT="seu-projeto-gcp"; $env:MCP_COLLECTION_ID="meu-conector-mcp"; python deploy.py
+  ```
 O script irá:
 1. Criar o bucket GCS (`<seu-projeto-gcp>-mcp-datastore-<hex>`) com ciclo de vida de 30 dias.
 2. Criar a *Service Account* `mcp-server-sa` com permissão `roles/storage.objectAdmin` restrita ao bucket.
@@ -63,7 +68,12 @@ MCP_INSTANCE_URL=https://gcs-mcp-server-xxxxx-uc.a.run.app/sse
 
 ### Limpeza de Recursos (`cleanup.py`)
 Para destruir todos os recursos criados no laboratório e evitar qualquer cobrança:
-```bash
-GOOGLE_CLOUD_PROJECT="seu-projeto-gcp" python3 cleanup.py
-```
+* **🍎 macOS / 🐧 Linux (Bash / Zsh):**
+  ```bash
+  GOOGLE_CLOUD_PROJECT="seu-projeto-gcp" python3 cleanup.py
+  ```
+* **🪟 Windows (PowerShell):**
+  ```powershell
+  $env:GOOGLE_CLOUD_PROJECT="seu-projeto-gcp"; python cleanup.py
+  ```
 

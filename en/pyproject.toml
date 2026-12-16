@@ -1,7 +1,7 @@
 [project]
-name = "guionista"
+name = "screenwriter"
 version = "0.1.0"
-description = ""
+description = "Multi-Agent Writers' Room (Google ADK) — English Student Edition"
 authors = [
     {name = "Your Name", email = "your@email.com"},
 ]
@@ -15,6 +15,9 @@ dependencies = [
     "google-cloud-logging>=3.12.0,<4.0.0",
     "google-cloud-aiplatform[evaluation,agent-engines]>=1.156.0",
     "protobuf>=6.31.1,<7.0.0",
+    "krippendorff>=0.8.0",
+    "scikit-learn>=1.5.0",
+    "numpy>=1.26.0",
 ]
 requires-python = ">=3.11,<3.14"
 
@@ -47,28 +50,25 @@ select = [
     "F",   # pyflakes
     "W",   # pycodestyle warnings
     "I",   # isort
-    "C",  # flake8-comprehensions
+    "C",   # flake8-comprehensions
     "B",   # flake8-bugbear
-    "UP", # pyupgrade
+    "UP",  # pyupgrade
     "RUF", # ruff specific rules
 ]
-ignore = ["E501", "C901", "B006"] # ignore line too long, too complex
+ignore = ["E501", "C901", "B006"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "frontend"]
 
 [tool.ty]
-# ty is Astral's Rust-based type checker (same team as ruff/uv)
-# See: https://docs.astral.sh/ty/
 
 [tool.ty.environment]
-python-version = "3.10"
+python-version = "3.11"
 
 [tool.ty.src]
 exclude = [".venv/**"]
 
 [tool.ty.rules]
-# Ignore common issues with third-party libraries and dynamic code patterns
 unresolved-import = "ignore"
 unresolved-attribute = "ignore"
 invalid-argument-type = "ignore"
@@ -93,6 +93,4 @@ pythonpath = "."
 asyncio_default_fixture_loop_scope = "session"
 
 [tool.hatch.build.targets.wheel]
-packages = ["app","frontend"]
-
-
+packages = ["app"]
